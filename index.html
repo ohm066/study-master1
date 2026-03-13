@@ -1,0 +1,549 @@
+ <!DOCTYPE html>
+<html>
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Study Master</title>
+
+<style>
+
+body{
+font-family:Arial;
+margin:0;
+height:100vh;
+display:flex;
+justify-content:center;
+align-items:center;
+background:linear-gradient(135deg,#667eea,#764ba2);
+transition:0.3s;
+}
+
+.dark{
+background:#121212;
+color:white;
+}
+
+.container{
+background:white;
+padding:25px;
+border-radius:20px;
+width:460px;
+max-width:92%;
+text-align:center;
+box-shadow:0 15px 40px rgba(0,0,0,0.2);
+}
+
+.dark .container{
+background:#1e1e1e;
+color:white;
+}
+
+select,input{
+width:90%;
+padding:10px;
+margin:5px;
+border-radius:10px;
+border:none;
+background:#eee;
+}
+
+button{
+padding:10px 15px;
+margin:6px;
+border:none;
+border-radius:10px;
+background:#667eea;
+color:white;
+font-size:16px;
+cursor:pointer;
+}
+
+.progressBar{
+background:#ddd;
+border-radius:10px;
+height:15px;
+margin-top:10px;
+}
+
+#progress{
+height:15px;
+background:#667eea;
+width:0%;
+border-radius:10px;
+}
+
+.toggle{
+position:absolute;
+top:15px;
+right:20px;
+cursor:pointer;
+font-size:18px;
+}
+
+#breakTimer{
+font-size:40px;
+margin:20px;
+}
+
+#studyTimer{
+font-size:42px;
+margin:15px;
+font-weight:bold;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="toggle" onclick="toggleDark()">🌙</div>
+
+<!-- หน้าแรก -->
+<div class="container" id="timerPage">
+
+<h2>📚 Study Master</h2>
+
+<select id="subject">
+<option>คณิตศาสตร์</option>
+<option>ภาษาอังกฤษ</option>
+<option>ชีววิทยา</option>
+<option>เคมี</option>
+<option>ฟิสิกส์</option>
+<option>ภาษาไทย</option>
+</select>
+<br>
+<label>เวลาพัก (นาที)</label>
+<input id="break" type="number" value="5">
+
+<h3>🎯 เป้าหมายวันนี้</h3>
+
+<input id="goal" type="number" value="120">
+
+<div class="progressBar">
+<div id="progress"></div>
+</div>
+
+<div id="goalText">อ่านแล้ว 0 / 120 นาที</div>
+
+<button onclick="startQuiz('pre')">▶ เริ่มอ่าน</button>
+
+<h3>📊 สถิติ</h3>
+<div id="stats"></div>
+
+</div>
+
+<!-- Quiz -->
+<div class="container" id="quizPage" style="display:none">
+
+<h2 id="quizTitle"></h2>
+
+<div id="question"></div>
+<div id="answers"></div>
+
+<div id="quizResult"></div>
+
+</div>
+
+<!-- หน้าเรียน -->
+<div class="container" id="studyPage" style="display:none">
+
+<h2 id="studyTitle"></h2>
+
+<div id="studyTimer">00:00</div>
+
+<div id="player"></div>
+
+</div>
+
+<!-- หน้าพัก -->
+<div class="container" id="breakPage" style="display:none">
+
+<h2>☕ เวลาพัก</h2>
+
+<div id="breakTimer">05:00</div>
+
+</div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+
+<script>
+
+let player
+let subject
+let startTime
+let videoStarted=false
+let breakTime
+
+let watchTimer
+let seconds=0
+
+/* QUIZ */
+
+let quizMode="pre"
+let current=0
+let score=0
+let preScore=0
+let postScore=0
+
+let quizzes = {
+  
+  "คณิตศาสตร์": [
+    { q: "สถิติ คืออะไร", a: ["การวิเคราะห์ข้อมูล", "การวาดรูป", "การเขียน"], correct: 0 },
+    { q: "ข้อมูลใช้ทำอะไร", a: ["วิเคราะห์", "วาดภาพ", "เล่นเกม"], correct: 0 },
+    { q: "ค่าเฉลี่ยเรียกว่าอะไร", a: ["Mean", "Mode", "Median"], correct: 0 },
+    { q: "2 4 6 ค่าเฉลี่ยเท่าไร", a: ["4", "5", "6"], correct: 0 },
+    { q: "มัธยฐานคืออะไร", a: ["ค่ากลาง", "ค่าสูง", "ค่าต่ำ"], correct: 0 },
+    { q: "ฐานนิยมคืออะไร", a: ["ค่าที่พบมากสุด", "ค่ากลาง", "ค่าน้อย"], correct: 0 },
+    { q: "แผนภูมิแท่งใช้ทำอะไร", a: ["เปรียบเทียบข้อมูล", "บวกเลข", "หารเลข"], correct: 0 },
+    { q: "แผนภูมิวงกลมแสดงอะไร", a: ["สัดส่วน", "ความเร็ว", "แรง"], correct: 0 },
+    { q: "ตารางข้อมูลใช้ทำอะไร", a: ["เก็บข้อมูล", "วาดภาพ", "เล่นเกม"], correct: 0 },
+    { q: "สถิติใช้เพื่ออะไร", a: ["วิเคราะห์ข้อมูล", "ทำอาหาร", "เล่นเกม"], correct: 0 }
+  ],
+  
+  "ฟิสิกส์": [
+    { q: "อัตราการไหลคืออะไร", a: ["ปริมาตรของของไหลต่อเวลา", "ความเร็ว", "แรง"], correct: 0 },
+    { q: "สูตรอัตราการไหลคืออะไร", a: ["Q = V/t", "F = ma", "v = s/t"], correct: 0 },
+    { q: "หน่วยของอัตราการไหลคืออะไร", a: ["m³/s", "kg", "N"], correct: 0 },
+    { q: "ของไหลหมายถึงอะไร", a: ["ของแข็ง", "ของเหลวและแก๊ส", "โลหะ"], correct: 1 },
+    { q: "ท่อเล็กทำให้การไหลเป็นอย่างไร", a: ["เร็วขึ้น", "ช้าลง", "หยุด"], correct: 0 },
+    { q: "ปริมาตรคืออะไร", a: ["พื้นที่", "ปริมาณที่วัตถุครอบครอง", "น้ำหนัก"], correct: 1 },
+    { q: "เวลาในสูตรอัตราการไหลหมายถึงอะไร", a: ["เวลาที่ใช้ไหล", "อุณหภูมิ", "ความเร็ว"], correct: 0 },
+    { q: "น้ำเป็นของไหลชนิดใด", a: ["ของเหลว", "ของแข็ง", "แก๊ส"], correct: 0 },
+    { q: "แก๊สเป็นของไหลหรือไม่", a: ["เป็น", "ไม่เป็น", "ไม่รู้"], correct: 0 },
+    { q: "การไหลเร็วขึ้นเกิดจากอะไร", a: ["พื้นที่ท่อเล็กลง", "พื้นที่ใหญ่ขึ้น", "น้ำหนักเพิ่ม"], correct: 0 }
+  ],
+  
+  "ชีววิทยา": [
+    { q: "ต่อมไร้ท่อคืออะไร", a: ["ต่อมไม่มีท่อ", "ต่อมมีท่อ", "ต่อมในกระดูก"], correct: 0 },
+    { q: "ฮอร์โมนคืออะไร", a: ["สารควบคุมร่างกาย", "อาหาร", "วิตามิน"], correct: 0 },
+    { q: "ต่อมไทรอยด์อยู่ที่ไหน", a: ["คอ", "หัว", "ขา"], correct: 0 },
+    { q: "อินซูลินสร้างจากต่อมใด", a: ["ตับอ่อน", "ตับ", "หัวใจ"], correct: 0 },
+    { q: "ฮอร์โมนมีหน้าที่อะไร", a: ["ควบคุมร่างกาย", "ย่อยอาหาร", "สร้างกระดูก"], correct: 0 },
+    { q: "อะดรีนาลีนเกี่ยวกับอะไร", a: ["ความเครียด", "การย่อย", "การนอน"], correct: 0 },
+    { q: "ฮอร์โมนเข้าสู่ร่างกายทางใด", a: ["เลือด", "กระดูก", "กล้ามเนื้อ"], correct: 0 },
+    { q: "ต่อมใต้สมองเรียกว่าอะไร", a: ["ต่อมแม่", "ต่อมลูก", "ต่อมพ่อ"], correct: 0 },
+    { q: "ฮอร์โมนเจริญเติบโตเกี่ยวกับอะไร", a: ["การโตของร่างกาย", "การย่อย", "การหายใจ"], correct: 0 },
+    { q: "ระบบต่อมไร้ท่อทำงานร่วมกับอะไร", a: ["ระบบประสาท", "ระบบย่อย", "ระบบกระดูก"], correct: 0 }
+  ],
+  
+  "เคมี": [
+    { q: "โครงสร้างลิวอิสใช้แสดงอะไร", a: ["การจัดเรียงอิเล็กตรอน", "มวล", "พลังงาน"], correct: 0 },
+    { q: "จุดในโครงสร้างลิวอิสคืออะไร", a: ["อิเล็กตรอน", "โปรตอน", "นิวตรอน"], correct: 0 },
+    { q: "เส้นหมายถึงอะไร", a: ["พันธะเคมี", "แรง", "พลังงาน"], correct: 0 },
+    { q: "H2O มีพันธะกี่พันธะ", a: ["2", "1", "3"], correct: 0 },
+    { q: "มุมพันธะน้ำประมาณเท่าไร", a: ["104.5°", "90°", "180°"], correct: 0 },
+    { q: "อะตอมกลางคืออะไร", a: ["อะตอมตรงกลางโมเลกุล", "อะตอมใหญ่สุด", "อะตอมหนัก"], correct: 0 },
+    { q: "พันธะคู่มีเส้นกี่เส้น", a: ["2", "1", "3"], correct: 0 },
+    { q: "พันธะเดี่ยวมีเส้นกี่เส้น", a: ["1", "2", "3"], correct: 0 },
+    { q: "CO2 มีพันธะอะไร", a: ["พันธะคู่", "พันธะเดี่ยว", "ไม่มีพันธะ"], correct: 0 },
+    { q: "โครงสร้างลิวอิสช่วยอะไร", a: ["เข้าใจพันธะ", "หาน้ำหนัก", "หาความเร็ว"], correct: 0 }
+  ],
+  
+  "ภาษาไทย": [
+    { q: "สามัคคีเภทคำฉันท์แต่งโดยใคร", a: ["ชิต บุรทัต", "สุนทรภู่", "รัชกาลที่6"], correct: 0 },
+    { q: "เรื่องนี้เกี่ยวกับอะไร", a: ["ความแตกสามัคคี", "ความรัก", "สงคราม"], correct: 0 },
+    { q: "คำฉันท์เป็นคำประพันธ์แบบใด", a: ["ร้อยกรอง", "ร้อยแก้ว", "บทละคร"], correct: 0 },
+    { q: "สามัคคีหมายถึงอะไร", a: ["ความพร้อมเพรียง", "การต่อสู้", "ความเศร้า"], correct: 0 },
+    { q: "เภทหมายถึงอะไร", a: ["แตก", "รวม", "สร้าง"], correct: 0 },
+    { q: "เรื่องนี้ให้ข้อคิดอะไร", a: ["ความสามัคคีสำคัญ", "เงินสำคัญ", "การเดินทางสำคัญ"], correct: 0 },
+    { q: "คำฉันท์มีลักษณะอย่างไร", a: ["มีฉันทลักษณ์", "ไม่มีแบบแผน", "เป็นร้อยแก้ว"], correct: 0 },
+    { q: "เนื้อเรื่องกล่าวถึงอะไร", a: ["การแตกความสามัคคี", "การเรียน", "การท่องเที่ยว"], correct: 0 },
+    { q: "สามัคคีเภทคำฉันท์เป็นวรรณคดีประเภทใด", a: ["คำสอน", "นิทาน", "บทละคร"], correct: 0 },
+    { q: "ใจความสำคัญของเรื่องคืออะไร", a: ["ความสามัคคีทำให้เกิดพลัง", "การเงินสำคัญ", "การเดินทางสำคัญ"], correct: 0 }
+  ],
+  
+  "ภาษาอังกฤษ": [
+    { q: "I ___ a student.", a: ["am", "is", "are"], correct: 0 },
+    { q: "She ___ happy.", a: ["am", "is", "are"], correct: 1 },
+    { q: "They ___ playing.", a: ["am", "is", "are"], correct: 2 },
+    { q: "Dog แปลว่าอะไร", a: ["แมว", "หมา", "ปลา"], correct: 1 },
+    { q: "Teacher คืออะไร", a: ["ครู", "หมอ", "นักเรียน"], correct: 0 },
+    { q: "We ___ friends.", a: ["am", "is", "are"], correct: 2 },
+    { q: "Cat แปลว่าอะไร", a: ["แมว", "หมา", "ปลา"], correct: 0 },
+    { q: "Student หมายถึงอะไร", a: ["นักเรียน", "ครู", "หมอ"], correct: 0 },
+    { q: "He ___ tall.", a: ["am", "is", "are"], correct: 1 },
+    { q: "School คืออะไร", a: ["โรงเรียน", "โรงพยาบาล", "ตลาด"], correct: 0 }
+  ]
+  
+}
+
+let quiz = []
+
+function startQuiz(mode) {
+  
+  quizMode = mode
+  current = 0
+  score = 0
+  
+  subject = document.getElementById("subject").value
+  
+  quiz = quizzes[subject] // ⭐ ดึงข้อสอบตามวิชา
+  
+  document.getElementById("timerPage").style.display = "none"
+  document.getElementById("quizPage").style.display = "block"
+  
+  document.getElementById("quizResult").innerHTML = ""
+  
+  if (mode === "pre") {
+    document.getElementById("quizTitle").innerHTML = "🧠 แบบทดสอบก่อนเรียน"
+  } else {
+    document.getElementById("quizTitle").innerHTML = "🎓 แบบทดสอบหลังเรียน"
+  }
+  
+  showQuestion()
+  
+}
+
+
+function showQuestion(){
+
+let q=quiz[current]
+
+document.getElementById("question").innerHTML=(current+1)+". "+q.q
+
+let html=""
+
+for(let i=0;i<q.a.length;i++){
+html+=`<button onclick="selectAnswer(${i})">${q.a[i]}</button><br>`
+}
+
+document.getElementById("answers").innerHTML=html
+
+}
+
+function selectAnswer(i){
+
+if(i===quiz[current].correct){
+score++
+}
+
+current++
+
+if(current<quiz.length){
+
+showQuestion()
+
+}else{
+
+document.getElementById("answers").innerHTML=""
+
+if(quizMode==="pre"){
+
+preScore=score
+
+document.getElementById("quizResult").innerHTML=
+`
+<h3>คะแนนก่อนเรียน</h3>
+${preScore} / 10
+<br><br>
+กำลังเริ่มเรียน...
+`
+
+setTimeout(function(){
+
+document.getElementById("quizPage").style.display="none"
+startStudy()
+
+},3000)
+
+}else{
+
+postScore=score
+
+let diff=postScore-preScore
+let text=""
+
+if(diff>0) text="ดีขึ้น "+diff+" คะแนน 📈"
+else if(diff<0) text="ลดลง "+Math.abs(diff)+" คะแนน"
+else text="คะแนนเท่าเดิม"
+
+document.getElementById("quizResult").innerHTML=
+`
+<h3>ผลคะแนน</h3>
+ก่อนเรียน : ${preScore}/10 <br>
+หลังเรียน : ${postScore}/10 <br><br>
+<b>${text}</b>
+`
+
+setTimeout(function(){
+
+document.getElementById("quizPage").style.display="none"
+document.getElementById("timerPage").style.display="block"
+
+},5000)
+
+}
+
+}
+
+}
+
+function toggleDark(){
+document.body.classList.toggle("dark")
+}
+
+function startStudy(){
+
+breakTime=document.getElementById("break").value*60
+
+videoStarted=false
+seconds=0
+
+document.getElementById("studyTimer").innerHTML="00:00"
+
+document.getElementById("studyPage").style.display="block"
+
+document.getElementById("studyTitle").innerHTML="📚 "+subject
+
+loadVideo()
+
+}
+
+function loadVideo(){
+
+let videoID=""
+
+if(subject==="คณิตศาสตร์") videoID="o1O_fJ05GNs"
+if(subject==="ภาษาอังกฤษ") videoID="IznbxGpQsuA"
+if(subject==="ชีววิทยา") videoID="K5PVC-9M52s"
+if(subject==="เคมี") videoID="vBTHnF8vwO0"
+if(subject==="ฟิสิกส์") videoID="LzQeV80Esy0"
+if(subject==="ภาษาไทย") videoID="OzFPP4BSaMM"
+
+player = new YT.Player('player', {
+height:'360',
+width:'100%',
+videoId:videoID,
+events:{'onStateChange':onPlayerStateChange}
+})
+
+}
+
+function onPlayerStateChange(event){
+
+if(event.data===YT.PlayerState.PLAYING && !videoStarted){
+
+startTime=Date.now()
+videoStarted=true
+startWatchTimer()
+
+}
+
+if(event.data===YT.PlayerState.ENDED){
+
+clearInterval(watchTimer)
+startBreak()
+
+}
+
+}
+
+function startWatchTimer(){
+
+watchTimer=setInterval(function(){
+
+seconds++
+
+let min=Math.floor(seconds/60)
+let sec=seconds%60
+
+document.getElementById("studyTimer").innerHTML=
+(min<10?"0":"")+min+":"+(sec<10?"0":"")+sec
+
+},1000)
+
+}
+
+function startBreak(){
+
+let endTime=Date.now()
+let minutes=Math.floor((endTime-startTime)/60000)
+
+saveStudy(subject,minutes)
+
+document.getElementById("studyPage").style.display="none"
+document.getElementById("breakPage").style.display="block"
+
+let time=breakTime
+
+let timer=setInterval(function(){
+
+let min=Math.floor(time/60)
+let sec=time%60
+
+document.getElementById("breakTimer").innerHTML=
+(min<10?"0":"")+min+":"+(sec<10?"0":"")+sec
+
+time--
+
+if(time<0){
+
+clearInterval(timer)
+
+document.getElementById("breakPage").style.display="none"
+startQuiz("post")
+
+}
+
+},1000)
+
+}
+
+function saveStudy(subject,minutes){
+
+let data=JSON.parse(localStorage.getItem("studyData"))||{}
+
+if(!data[subject]) data[subject]=0
+
+data[subject]+=minutes
+
+localStorage.setItem("studyData",JSON.stringify(data))
+
+showStats()
+updateGoal()
+
+}
+
+function showStats(){
+
+let data=JSON.parse(localStorage.getItem("studyData"))||{}
+let html=""
+
+for(let s in data){
+html+=s+" : "+data[s]+" นาที<br>"
+}
+
+document.getElementById("stats").innerHTML=html
+
+}
+
+showStats()
+
+function updateGoal(){
+
+let data=JSON.parse(localStorage.getItem("studyData"))||{}
+let total=0
+
+for(let s in data){
+total+=data[s]
+}
+
+let goal=document.getElementById("goal").value
+
+let percent=(total/goal)*100
+if(percent>100) percent=100
+
+document.getElementById("progress").style.width=percent+"%"
+
+document.getElementById("goalText").innerHTML=
+"อ่านแล้ว "+total+" / "+goal+" นาที"
+
+}
+
+</script>
+
+</body>
+</html>
